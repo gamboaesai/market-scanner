@@ -4,6 +4,7 @@ import pandas as pd
 
 from scanner import scan_market
 from strategy import evaluate
+from database import save_snapshot
 
 
 def run(limit, min_volume):
@@ -90,6 +91,8 @@ def run(limit, min_volume):
     print(df.to_string(index=False))
 
     df.to_csv("data/confluence.csv", index=False)
+    saved = save_snapshot(df)
+    print(f"Historical observations saved: {saved}")
 
     print("\nSaved to data/confluence.csv")
 
