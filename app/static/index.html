@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Scanner | Research Terminal</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background: #090e16;
+    color: #dce5ef;
+    font-family: Arial, sans-serif;
+}
+
+header {
+    padding: 24px 30px;
+    background: #101824;
+    border-bottom: 1px solid #243143;
+}
+
+h1 {
+    margin: 0;
+    color: #2dd4bf;
+    letter-spacing: 2px;
+    font-size: 24px;
+}
+
+.subtitle {
+    color: #8493a8;
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+main { padding: 25px; }
+
+.metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.card {
+    background: #101824;
+    border: 1px solid #243143;
+    padding: 20px;
+    border-radius: 8px;
+}
+
+.label {
+    color: #8493a8;
+    font-size: 12px;
+    text-transform: uppercase;
+}
+
+.value {
+    color: #2dd4bf;
+    font-size: 28px;
+    font-weight: bold;
+    margin-top: 12px;
+}
+
+.panel {
+    background: #101824;
+    border: 1px solid #243143;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    overflow-x: auto;
+}
+
+h2 {
+    font-size: 16px;
+    color: #b8c7d9;
+}
+
+input {
+    background: #090e16;
+    color: white;
+    border: 1px solid #344357;
+    border-radius: 5px;
+    padding: 12px;
+    margin-bottom: 15px;
+    width: 240px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+th {
+    color: #8493a8;
+    text-align: left;
+    padding: 12px;
+}
+
+td {
+    padding: 13px 12px;
+    border-top: 1px solid #243143;
+}
+
+tr:hover { background: #182333; }
+
+.score {
+    display: inline-block;
+    min-width: 45px;
+    text-align: center;
+    padding: 6px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.high { background: #064e3b; color: #6ee7b7; }
+.medium { background: #164e63; color: #67e8f9; }
+.watch { background: #713f12; color: #fde68a; }
+.low { background: #273244; color: #94a3b8; }
+.volume { color: #fbbf24; font-weight: bold; }
+
+#status {
+    color: #8493a8;
+    font-size: 12px;
+    margin-bottom: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>MARKET SCANNER</h1>
+    <div class="subtitle">
+        QUANTITATIVE RESEARCH TERMINAL | V0.4
+    </div>
+</header>
+
+<main>
+
+<div id="status">Loading scan results...</div>
+
+<div class="metrics">
+
+    <div class="card">
+        <div class="label">Markets evaluated</div>
+        <div class="value" id="markets">--</div>
+    </div>
+
+    <div class="card">
+        <div class="label">High confluence</div>
+        <div class="value" id="high">--</div>
+    </div>
+
+    <div class="card">
+        <div class="label">Top candidate</div>
+        <div class="value" id="top">--</div>
+    </div>
+
+    <div class="card">
+        <div class="label">Volume anomalies</div>
+        <div class="value" id="anomalies">--</div>
+    </div>
+
+</div>
+
+<div class="panel">
+
+<h2>MULTI-TIMEFRAME LEADERBOARD</h2>
+
+<input id="search" placeholder="Search ticker...">
+
+<table>
+<thead>
+<tr>
+    <th>Market</th>
+    <th>5m Close</th>
+    <th>5m</th>
+    <th>15m</th>
+    <th>1H</th>
+    <th>RVOL 5m</th>
+    <th>RVOL 15m</th>
+    <th>RVOL 1H</th>
+    <th>Confluence</th>
+    <th>Classification</th>
+</tr>
+</thead>
+<tbody id="rows"></tbody>
+</table>
+
+</div>
+
+<div class="panel">
+    <h2>VOLUME RADAR</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Market</th>
+                <th>Timeframe</th>
+                <th>Relative Volume</th>
+            </tr>
+        </thead>
+        <tbody id="radar"></tbody>
+    </table>
+</div>
+
+<div class="subtitle">
+    Research only. Experimental scores are not trading recommendations.
+</div>
+
+</main>
+
+<script>
+
+let results = [];
+let updatedAt = null;
+let requestFailed = false;
+
+function score(value) {
+    let color = "low";
+
+    if (value >= 80) color = "high";
+    else if (value >= 60) color = "medium";
+    else if (value >= 40) color = "watch";
+
+    return `<span class="score ${color}">${value}</span>`;
+}
+
+function volume(value) {
+    return `<span class="${value >= 2 ? "volume" : ""}">
+        ${Number(value).toFixed(2)}x
+    </span>`;
+}
+
+function render() {
+
+    const query = document.getElementById("search")
+        .value.toUpperCase();
+
+    const filtered = results.filter(
+        row => row.symbol.includes(query)
+    );
+
+    document.getElementById("rows").innerHTML =
+        filtered.map(row => `
+        <tr>
+            <td>${row.symbol}</td>
+            <td>${Number(row.price_5m).toPrecision(8)}</td>
+            <td>${score(row.score_5m)}</td>
+            <td>${score(row.score_15m)}</td>
+            <td>${score(row.score_1H)}</td>
+            <td>${volume(row.rvol_5m)}</td>
+            <td>${volume(row.rvol_15m)}</td>
+            <td>${volume(row.rvol_1H)}</td>
+            <td>${score(row.confluence)}</td>
+            <td>${row.classification}</td>
+        </tr>
+    `).join("");
+
+    let anomalies = [];
+
+    results.forEach(row => {
+        ["5m", "15m", "1H"].forEach(tf => {
+            const value = row["rvol_" + tf];
+
+            if (value >= 2) {
+                anomalies.push({
+                    symbol: row.symbol,
+                    timeframe: tf,
+                    volume: value
+                });
+            }
+        });
+    });
+
+    anomalies.sort((a, b) => b.volume - a.volume);
+
+    document.getElementById("radar").innerHTML =
+        anomalies.map(row => `
+        <tr>
+            <td>${row.symbol}</td>
+            <td>${row.timeframe}</td>
+            <td class="volume">${row.volume.toFixed(2)}x</td>
+        </tr>
+    `).join("") || "<tr><td colspan='3'>No anomalies</td></tr>";
+
+    document.getElementById("markets").textContent =
+        results.length;
+
+    document.getElementById("high").textContent =
+        results.filter(row => row.confluence >= 80).length;
+
+    document.getElementById("top").textContent =
+        results.length ? results[0].symbol.replace("-USDT", "") : "--";
+
+    document.getElementById("anomalies").textContent =
+        anomalies.length;
+}
+
+function freshness() {
+
+    if (!updatedAt) return;
+
+    const age = Math.max(
+        0,
+        Math.floor((Date.now() - updatedAt.getTime()) / 1000)
+    );
+
+    const state = requestFailed
+        ? "API ERROR"
+        : age > 600 ? "STALE SNAPSHOT" : "RECENT SNAPSHOT";
+
+    document.getElementById("status").textContent =
+        `${state} | Exported: ${updatedAt.toLocaleString()} | Age: ${age}s`;
+}
+
+async function refresh() {
+
+    try {
+        const response = await fetch("/api/confluence", {
+            cache: "no-store"
+        });
+
+        if (!response.ok) throw new Error("API unavailable");
+
+        const data = await response.json();
+
+        results = data.results.sort(
+            (a, b) => b.confluence - a.confluence
+        );
+
+        updatedAt = new Date(data.updated_at);
+        requestFailed = false;
+
+        render();
+        freshness();
+
+    } catch (error) {
+        requestFailed = true;
+
+        document.getElementById("status").textContent =
+            "API ERROR | Unable to load latest scan results";
+
+        freshness();
+    }
+}
+
+document.getElementById("search")
+    .addEventListener("input", render);
+
+refresh();
+
+setInterval(refresh, 5000);
+setInterval(freshness, 1000);
+
+</script>
+
+</body>
+</html>
