@@ -214,3 +214,29 @@ automation, financial technology, and quantitative research.
 
 GitHub: https://github.com/gamboaesai
 
+
+## Market Research Dashboard
+
+![Market Scanner Dashboard](docs/dashboard.png)
+
+The browser-based research terminal provides multi-timeframe
+rankings, relative volume monitoring, market classifications,
+and automatically refreshed scan results.
+
+### Launch the Dashboard
+
+Run the confluence scanner:
+
+```bash
+python app/confluence.py --limit 25
+
+```
+
+Start the web server:
+
+```bash
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8030
+```
+
+Open http://127.0.0.1:8030 in your browser.
+
