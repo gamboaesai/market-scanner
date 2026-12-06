@@ -13,7 +13,7 @@ DATA = ROOT / "data" / "confluence.csv"
 app = FastAPI(
     title="Market Scanner",
     description="Cryptocurrency Market Intelligence Engine",
-    version="0.7.0"
+    version="0.14.0"
 )
 
 app.mount(
@@ -32,7 +32,7 @@ def dashboard():
 def health():
     return {
         "status": "healthy",
-        "version": "0.7.0",
+        "version": "0.14.0",
         "scan_available": DATA.exists()
     }
 
@@ -132,3 +132,52 @@ def volume_intelligence():
             status_code=503,
             detail="Unable to read volume intelligence"
         ) from exc
+
+
+@app.get("/api/backtests")
+def get_backtests():
+
+    path = ROOT / "data" / "experiments" / "leaderboard.csv"
+
+    if not path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="No backtest results available"
+        )
+
+    try:
+
+        df = pd.read_csv(path)
+
+        eligible = df[df["trades"] >= 20]
+
+        profitable = df[df["net_pnl"] > 0]
+
+        qualified = eligible[eligible["net_pnl"] > 0]
+
+        ranked = df.sort_values(
+            "net_pnl", ascending=False
+        )
+
+        return {
+            "status": "exploratory",
+            "experiments": len(df),
+            "profitable": len(profitable),
+            "qualified_profitable": len(qualified),
+            "markets": int(df["symbol"].nunique()),
+            "minimum_trades": 20,
+            "best_return": (
+                float(eligible["return_pct"].max())
+                if not eligible.empty else None
+            ),
+            "results": ranked.astype(object).where(
+                pd.notna(ranked), None
+            ).to_dict(orient="records")
+        }
+
+    except Exception as exc:
+
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc)
+        )
