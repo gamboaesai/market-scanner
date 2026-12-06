@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.14-blue)
 ![Status](https://img.shields.io/badge/Status-Active_Development-green)
 ![API](https://img.shields.io/badge/API-BloFin-orange)
-![Version](https://img.shields.io/badge/Version-0.3-purple)
+![Version](https://img.shields.io/badge/Version-0.14.0-purple)
 ![Platform](https://img.shields.io/badge/Platform-Linux-black)
 
 ## Overview
@@ -58,8 +58,8 @@ flowchart TD
 | Pandas | Financial data processing |
 | NumPy | Numerical analysis |
 | HTTPX | Exchange API integration |
-| FastAPI | Planned REST API |
-| Pytest | Planned automated testing |
+| FastAPI | REST API |
+| Pytest | Automated testing |
 | Ubuntu | Development environment |
 | Kubernetes | Planned orchestration |
 | Podman | Planned containerization |
@@ -171,15 +171,15 @@ market-scanner/
 - [x] Strategy scoring engine
 - [x] CSV export
 - [ ] Validate multi-timeframe confluence engine
-- [ ] Volume anomaly detection
+- [x] Volume anomaly detection
 - [ ] Capitulation detection
 - [ ] BANK momentum strategy
 - [ ] Fibonacci target projections
-- [ ] Historical backtesting
-- [ ] Automated unit tests
+- [x] Historical backtesting
+- [x] Automated unit tests
 - [ ] WebSocket market streaming
-- [ ] REST API
-- [ ] Browser-based trading dashboard
+- [x] REST API
+- [x] Browser-based trading dashboard
 - [ ] Automated research alerts
 - [ ] Kubernetes deployment
 
@@ -240,3 +240,35 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8030
 
 Open http://127.0.0.1:8030 in your browser.
 
+
+## Version 0.14.0 — Quantitative Research Terminal
+
+### New Capabilities
+
+- Persistent SQLite market history
+- Historical momentum intelligence
+- Multi-timeframe volume intelligence
+- Unified historical backtesting engine
+- Fixed and ATR-based stop losses
+- Automated strategy parameter experiments
+- Interactive strategy research leaderboard
+
+### Research Milestones
+
+| Metric | Result |
+|---|---:|
+| Historical candles collected | 40,000 |
+| Markets backtested | 4 |
+| Strategy configurations evaluated | 216 |
+| Positive simulated configurations | 23 |
+| Automated tests passed | 9 |
+
+### Research Limitations
+
+All backtesting results are exploratory and require
+independent out-of-sample validation.
+
+Simulated execution does not fully account for funding,
+order-book liquidity or exchange-specific constraints.
+
+The platform does not execute live trades.
