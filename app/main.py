@@ -13,7 +13,7 @@ DATA = ROOT / "data" / "confluence.csv"
 app = FastAPI(
     title="Market Scanner",
     description="Cryptocurrency Market Intelligence Engine",
-    version="0.4.0"
+    version="0.6.0"
 )
 
 app.mount(
@@ -32,7 +32,7 @@ def dashboard():
 def health():
     return {
         "status": "healthy",
-        "version": "0.4.0",
+        "version": "0.6.0",
         "scan_available": DATA.exists()
     }
 
@@ -63,4 +63,38 @@ def confluence():
         raise HTTPException(
             status_code=503,
             detail="Unable to read scan results"
+        ) from exc
+
+
+@app.get("/api/momentum")
+def momentum():
+    path = ROOT / "data" / "momentum.csv"
+
+    if not path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail="Momentum data not available"
+        )
+
+    try:
+        df = pd.read_csv(path)
+        current = pd.read_csv(DATA)
+
+        df = df[df["symbol"].isin(current["symbol"])]
+
+        updated = datetime.fromtimestamp(
+            path.stat().st_mtime,
+            tz=timezone.utc
+        )
+
+        return {
+            "updated_at": updated.isoformat(),
+            "markets": len(df),
+            "results": df.to_dict(orient="records")
+        }
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Unable to read momentum results"
         ) from exc
