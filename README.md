@@ -272,3 +272,9 @@ Simulated execution does not fully account for funding,
 order-book liquidity or exchange-specific constraints.
 
 The platform does not execute live trades.
+
+## License
+
+Market Scanner is released under the MIT License.
+
+See the LICENSE file for details.
