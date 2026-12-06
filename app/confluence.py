@@ -1,3 +1,4 @@
+from pathlib import Path
 import argparse
 import time
 import pandas as pd
@@ -15,6 +16,7 @@ def run(limit, min_volume):
     ].nlargest(limit, "range_pct")
 
     results = []
+    volume_results = []
 
     print("\nCLUSTERPULSE | CONFLUENCE ENGINE v0.3")
     print("=" * 70)
@@ -40,6 +42,13 @@ def run(limit, min_volume):
         if len(frames) != 3:
             print("Incomplete data; skipping")
             continue
+
+        for timeframe, frame in frames.items():
+            volume_results.append({
+                "symbol": symbol,
+                "timeframe": timeframe,
+                **frame["volume_data"]
+            })
 
         s5 = frames["5m"]["score"]
         s15 = frames["15m"]["score"]
@@ -91,6 +100,19 @@ def run(limit, min_volume):
     print(df.to_string(index=False))
 
     df.to_csv("data/confluence.csv", index=False)
+    volume_df = pd.DataFrame(volume_results)
+
+    volume_df.to_csv(
+        "data/volume_intelligence.tmp",
+        index=False
+    )
+
+    Path("data/volume_intelligence.tmp").replace(
+        "data/volume_intelligence.csv"
+    )
+
+    print(f"Volume observations: {len(volume_df)}")
+
     saved = save_snapshot(df)
     print(f"Historical observations saved: {saved}")
 

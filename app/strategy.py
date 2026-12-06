@@ -4,6 +4,7 @@ import pandas as pd
 
 from scanner import scan_market
 from candles import fetch_candles
+from volume import analyze_volume
 
 
 def evaluate(symbol, timeframe):
@@ -11,6 +12,8 @@ def evaluate(symbol, timeframe):
 
     if len(df) < 51:
         return None
+
+    volume_data = analyze_volume(df)
 
     close = df["close"]
 
@@ -66,7 +69,8 @@ def evaluate(symbol, timeframe):
         "support": support,
         "resistance": resistance,
         "score": score,
-        "setup": setup
+        "setup": setup,
+        "volume_data": volume_data
     }
 
 
