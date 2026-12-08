@@ -202,3 +202,40 @@ def test_maximum_holding_time(position, monkeypatch):
         ).fetchone()
 
     assert pd.Timestamp(trade["exit_time"]) == fixed_now
+
+
+def test_stale_position_data(position, monkeypatch):
+    entry = pd.Timestamp(position["entry_time"])
+
+    df = pd.DataFrame({
+        "timestamp": pd.date_range(
+            end=entry, periods=60, freq="5min"
+        ),
+        "open": 100.0,
+        "high": 101.0,
+        "low": 99.0,
+        "close": 100.0,
+        "volume": 1000.0
+    })
+
+    fixed_now = entry + pd.Timedelta(minutes=15)
+
+    monkeypatch.setattr(
+        pd.Timestamp, "now",
+        classmethod(lambda cls, tz=None: fixed_now)
+    )
+
+    monkeypatch.setattr(
+        monitor, "fetch_candles",
+        lambda *args: df.copy()
+    )
+
+    assert monitor.monitor_position(position) == (
+        "STALE POSITION DATA"
+    )
+
+    errors = monitor.monitor_positions()
+
+    assert len(errors) == 1
+    assert errors[0]["error"] == "STALE POSITION DATA"
+    assert portfolio_status()["open_positions"] == 1

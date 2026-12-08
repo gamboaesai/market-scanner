@@ -4,6 +4,7 @@ import pandas as pd
 
 from app.candles import fetch_candles
 from app.execution.risk import calculate_trade
+from app.execution.circuit_breaker import daily_loss_status
 from app.execution.journal import connect
 from app.execution.portfolio import (
     initialize_portfolio,
@@ -134,39 +135,16 @@ def execute_signal(signal):
 
         balance = float(account["balance"])
 
-        historical = conn.execute("""
-            SELECT entry_time, exit_time
-            FROM paper_trades
-        """).fetchall()
+        protection = daily_loss_status(conn)
 
-        for previous in historical:
-            for field in ("entry_time", "exit_time"):
-                value = previous[field]
+        if not protection["entries_allowed"]:
+            update_status(
+                conn,
+                signal["id"],
+                "REJECTED_DAILY_LOSS"
+            )
+            return "DAILY LOSS LIMIT"
 
-                if value and pd.Timestamp(value) > eligible_at:
-                    update_status(
-                        conn,
-                        signal["id"],
-                        "REJECTED_CHRONOLOGY"
-                    )
-                    return "CHRONOLOGY CONFLICT"
-
-        historical = conn.execute("""
-            SELECT entry_time, exit_time
-            FROM paper_trades
-        """).fetchall()
-
-        for previous in historical:
-            for field in ("entry_time", "exit_time"):
-                value = previous[field]
-
-                if value and pd.Timestamp(value) > eligible_at:
-                    update_status(
-                        conn,
-                        signal["id"],
-                        "REJECTED_CHRONOLOGY"
-                    )
-                    return "CHRONOLOGY CONFLICT"
 
         historical = conn.execute("""
             SELECT entry_time, exit_time
@@ -301,13 +279,22 @@ def process_signals():
 
     print(f"Pending signals: {len(signals)}")
 
+    errors = []
+
     for signal in signals:
         try:
             result = execute_signal(signal)
             print(f"{signal['symbol']:<18} {result}")
 
         except Exception as exc:
+            errors.append({
+                "symbol": signal["symbol"],
+                "error": str(exc)
+            })
             print(f"{signal['symbol']:<18} ERROR: {exc}")
+            break
+
+    return errors
 
 
 if __name__ == "__main__":

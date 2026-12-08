@@ -275,19 +275,67 @@ def test_chronological_conflict(signal, monkeypatch):
     assert portfolio_status()["open_positions"] == 1
 
 
-def test_chronological_conflict(signal, monkeypatch):
-    seed_position("FIRST-USDT", 2, 100)
+@pytest.mark.parametrize("pnl,blocked", [
+    (-19.99, False),
+    (-20.00, True),
+    (-25.00, True),
+    (10.00, False)
+])
+def test_daily_loss_enforcement(signal, monkeypatch, pnl, blocked):
+    from app.execution import circuit_breaker
+    from datetime import datetime, timezone
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(
+                2026, 12, 8, 8, 55,
+                tzinfo=timezone.utc
+            )
+
+    monkeypatch.setattr(
+        circuit_breaker, "datetime", FixedClock
+    )
+
+    seed_position("PREVIOUS-USDT", 5, 100)
 
     with closing(journal.connect()) as conn, conn:
         conn.execute("""
             UPDATE paper_trades
-            SET entry_time = ?
-        """, ("2026-12-08T08:55:00+00:00",))
+            SET status = 'CLOSED',
+                exit_time = ?,
+                pnl = ?,
+                exit_reason = 'TEST'
+        """, (
+            "2026-12-08T08:50:00+00:00",
+            pnl
+        ))
+
+        conn.execute("""
+            UPDATE paper_account
+            SET balance = initial_capital + ?,
+                realized_pnl = ?
+            WHERE id = 1
+        """, (pnl, pnl))
 
     mock_market(
         monkeypatch, 100,
         "2026-12-08T08:55:00Z"
     )
 
-    assert paper.execute_signal(signal) == "CHRONOLOGY CONFLICT"
-    assert portfolio_status()["open_positions"] == 1
+    result = paper.execute_signal(signal)
+
+    with closing(journal.connect()) as conn:
+        status = conn.execute(
+            "SELECT status FROM signals WHERE id = ?",
+            (signal["id"],)
+        ).fetchone()["status"]
+
+    if blocked:
+        assert result == "DAILY LOSS LIMIT"
+        assert status == "REJECTED_DAILY_LOSS"
+        assert portfolio_status()["open_positions"] == 0
+    else:
+        assert result.startswith("PAPER FILLED")
+        assert status == "FILLED"
+        assert portfolio_status()["open_positions"] == 1

@@ -135,6 +135,16 @@ def monitor_position(position):
                 position, candle, price, reason
             )
 
+    latest_close = (
+        df.iloc[-1]["timestamp"]
+        + pd.Timedelta(minutes=5)
+    )
+
+    age = (now - latest_close).total_seconds()
+
+    if not 0 <= age <= 420:
+        return "STALE POSITION DATA"
+
     valuation = save_valuation(
         position, df.iloc[-1]
     )
@@ -157,13 +167,31 @@ def monitor_positions():
 
     print(f"Open positions: {len(positions)}")
 
+    errors = []
+
     for position in positions:
         try:
             result = monitor_position(position)
+
+            if result in (
+                "DATA GAP - REVIEW REQUIRED",
+                "WAITING FOR CANDLES",
+                "STALE POSITION DATA"
+            ):
+                errors.append({
+                    "symbol": position["symbol"],
+                    "error": result
+                })
             print(f"{position['symbol']:<18} {result}")
 
         except Exception as exc:
+            errors.append({
+                "symbol": position["symbol"],
+                "error": str(exc)
+            })
             print(f"{position['symbol']:<18} ERROR: {exc}")
+
+    return errors
 
 
 if __name__ == "__main__":

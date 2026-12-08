@@ -14,7 +14,17 @@ ROOT = Path(__file__).resolve().parents[2]
 def scan_signals(limit=10):
     source = ROOT / "data" / "confluence.csv"
 
+    age = time.time() - source.stat().st_mtime
+
+    if not 0 <= age <= 600:
+        raise RuntimeError(
+            f"Market shortlist is stale: {age:.0f}s"
+        )
+
     markets = pd.read_csv(source)
+
+    if markets.empty:
+        raise RuntimeError("Market shortlist is empty")
 
     symbols = (
         markets.sort_values(

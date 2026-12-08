@@ -6,6 +6,8 @@ import time
 
 from datetime import datetime, timezone
 
+from app.execution.health import write_health, utc_now
+from app.execution.valuation import initialize_valuations
 from app.execution.scan import scan_signals
 from app.execution.journal import save_signals, ROOT
 from app.execution.paper import process_signals
@@ -28,15 +30,30 @@ def shutdown(*args):
     STOP.set()
 
 
-def execution_cycle():
+def execution_cycle(entries_allowed=True):
     log("Monitoring existing positions")
-    monitor_positions()
+    errors = monitor_positions()
 
-    log("Processing pending signals")
-    process_signals()
+    if errors:
+        raise RuntimeError(
+            f"Entries suspended: monitoring errors: {errors}"
+        )
+
+    entry_errors = []
+
+    if entries_allowed:
+        log("Processing pending signals")
+        entry_errors = process_signals()
+    else:
+        log("ENTRIES SUSPENDED | Awaiting healthy discovery")
 
     log("Monitoring newly opened positions")
-    monitor_positions()
+    monitor_errors = monitor_positions()
+
+    if entry_errors or monitor_errors:
+        raise RuntimeError(
+            f"Execution errors: {entry_errors + monitor_errors}"
+        )
 
     status = portfolio_status()
 
@@ -52,6 +69,14 @@ def discovery_cycle(limit):
     log("Starting BANK-001 discovery")
 
     payload = scan_signals(limit)
+
+    if payload["errors"]:
+        raise RuntimeError(
+            f"Discovery errors: {payload['errors']}"
+        )
+
+    if payload["markets_evaluated"] == 0:
+        raise RuntimeError("No markets evaluated")
 
     inserted = save_signals(payload)
 
@@ -81,27 +106,82 @@ def run(limit=10, once=False):
         log("LIMITLESS | AUTONOMOUS EXECUTION v0.1")
         log("MODE: PAPER ONLY")
 
+        initialize_valuations()
+
+        state = {
+            "status": "STARTING",
+            "started_at": utc_now(),
+            "completed_cycles": 0,
+            "failed_cycles": 0,
+            "consecutive_failures": 0,
+            "last_success": None,
+            "last_discovery": None,
+            "last_error": None,
+            "entries_allowed": False
+        }
+
+        write_health(state)
+
         next_scan = 0
 
-        while not STOP.is_set():
+        try:
+            while not STOP.is_set():
 
-            try:
-                execution_cycle()
+                try:
+                    state["status"] = "MONITORING"
+                    write_health(state)
 
-                if time.monotonic() >= next_scan:
-                    discovery_cycle(limit)
-                    next_scan = time.monotonic() + 300
+                    execution_cycle(
+                        entries_allowed=state["entries_allowed"]
+                    )
 
-            except Exception as exc:
-                log(f"CYCLE ERROR: {exc}")
+                    if time.monotonic() >= next_scan:
+                        state["status"] = "DISCOVERING"
+                        write_health(state)
+
+                        state["entries_allowed"] = False
+                        write_health(state)
+
+                        discovery_cycle(limit)
+
+                        state["entries_allowed"] = True
+
+                        state["last_discovery"] = utc_now()
+                        next_scan = time.monotonic() + 300
+
+                    state["completed_cycles"] += 1
+                    state["consecutive_failures"] = 0
+                    state["last_success"] = utc_now()
+                    state["last_error"] = None
+                    state["status"] = "IDLE"
+
+                    write_health(state)
+
+                except Exception as exc:
+                    state["entries_allowed"] = False
+                    next_scan = 0
+
+                    state["failed_cycles"] += 1
+                    state["consecutive_failures"] += 1
+                    state["last_error"] = str(exc)
+                    state["status"] = "DEGRADED"
+
+                    write_health(state)
+
+                    log(f"CYCLE ERROR: {exc}")
+
+                    if once:
+                        raise
 
                 if once:
-                    raise
+                    break
 
-            if once:
-                break
+                STOP.wait(30)
 
-            STOP.wait(30)
+        finally:
+            state["entries_allowed"] = False
+            state["status"] = "STOPPED"
+            write_health(state)
 
         log("Execution worker stopped")
 
