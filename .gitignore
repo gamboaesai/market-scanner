@@ -5,3 +5,8 @@ __pycache__/
 *.pyc
 *.db
 data/
+
+# Autonomous scanner runtime
+data/worker_status.json
+data/worker_status.tmp
+data/scanner.lock

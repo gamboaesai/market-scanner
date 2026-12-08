@@ -2,6 +2,7 @@ import sqlite3
 import pandas as pd
 
 from database import DB_PATH, initialize
+from storage import atomic_csv
 
 
 def analyze_momentum():
@@ -69,9 +70,9 @@ def analyze_momentum():
     print("=" * 110)
     print(ranking.to_string(index=False))
 
-    ranking.to_csv(
-        DB_PATH.parent / "momentum.csv",
-        index=False
+    atomic_csv(
+        ranking,
+        DB_PATH.parent / "momentum.csv"
     )
 
     print("\nSaved to data/momentum.csv")

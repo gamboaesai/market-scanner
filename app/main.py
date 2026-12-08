@@ -181,3 +181,10 @@ def get_backtests():
             status_code=503,
             detail=str(exc)
         )
+
+
+@app.get("/api/scanner/status")
+def get_scanner_status():
+    from app.telemetry import scanner_status
+
+    return scanner_status()

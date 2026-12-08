@@ -1,4 +1,3 @@
-from pathlib import Path
 import argparse
 import time
 import pandas as pd
@@ -6,6 +5,7 @@ import pandas as pd
 from scanner import scan_market
 from strategy import evaluate
 from database import save_snapshot
+from storage import atomic_csv
 
 
 def run(limit, min_volume):
@@ -86,8 +86,7 @@ def run(limit, min_volume):
         print(f"Confluence: {confluence:.2f}")
 
     if not results:
-        print("No complete results")
-        return
+        raise RuntimeError("No complete scan results")
 
     df = pd.DataFrame(results)
 
@@ -99,15 +98,11 @@ def run(limit, min_volume):
     print("=" * 100)
     print(df.to_string(index=False))
 
-    df.to_csv("data/confluence.csv", index=False)
+    atomic_csv(df, "data/confluence.csv")
     volume_df = pd.DataFrame(volume_results)
 
-    volume_df.to_csv(
-        "data/volume_intelligence.tmp",
-        index=False
-    )
-
-    Path("data/volume_intelligence.tmp").replace(
+    atomic_csv(
+        volume_df,
         "data/volume_intelligence.csv"
     )
 
