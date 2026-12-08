@@ -8,6 +8,7 @@ import pandas as pd
 from app.candles import fetch_candles
 from app.execution.signals import prepare_candles
 from app.execution.journal import connect
+from app.execution.valuation import save_valuation
 from app.execution.paper import FEE, SLIPPAGE
 from app.execution.portfolio import (
     initialize_portfolio,
@@ -134,16 +135,11 @@ def monitor_position(position):
                 position, candle, price, reason
             )
 
-    latest = float(df.iloc[-1]["close"])
-
-    estimated_exit = latest * (1 - SLIPPAGE)
-
-    unrealized = (
-        (estimated_exit - position["entry"])
-        * position["quantity"]
-        - position["entry_fee"]
-        - estimated_exit * position["quantity"] * FEE
+    valuation = save_valuation(
+        position, df.iloc[-1]
     )
+
+    unrealized = valuation["unrealized_pnl"]
 
     return f"OPEN | Estimated P&L: ${unrealized:+.2f}"
 

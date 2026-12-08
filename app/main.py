@@ -230,3 +230,9 @@ def get_candles(
             status_code=502,
             detail="Unable to retrieve exchange candles"
         ) from exc
+
+
+# Limitless paper execution API
+from app.execution.api import router as execution_router
+
+app.include_router(execution_router)
