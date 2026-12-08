@@ -188,3 +188,45 @@ def get_scanner_status():
     from app.telemetry import scanner_status
 
     return scanner_status()
+
+
+
+@app.get("/api/candles")
+def get_candles(
+    symbol: str = "BTC-USDT",
+    timeframe: str = "5m",
+    limit: int = 100
+):
+    import re
+    from app.candle_api import get_market_candles
+
+    symbol = symbol.strip().upper()
+
+    if not re.fullmatch(r"[A-Z0-9]{1,30}-USDT", symbol):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid USDT market symbol"
+        )
+
+    if timeframe not in ["1m", "5m", "15m", "1H", "4H"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported timeframe"
+        )
+
+    if not 1 <= limit <= 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Limit must be between 1 and 100"
+        )
+
+    try:
+        return get_market_candles(
+            symbol, timeframe, limit
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to retrieve exchange candles"
+        ) from exc
