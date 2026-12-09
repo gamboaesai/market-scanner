@@ -256,7 +256,7 @@ def worker_process_alive(pid):
 
         command = Path(
             f"/proc/{pid}/cmdline"
-        ).read_bytes().split(b"\\x00")
+        ).read_bytes().split(b"\x00")
 
         return b"app.execution.forward_worker" in command
 
