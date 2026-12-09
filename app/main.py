@@ -236,3 +236,8 @@ def get_candles(
 from app.execution.api import router as execution_router
 
 app.include_router(execution_router)
+
+
+from app.execution.forward_api import router as forward_router
+
+app.include_router(forward_router)

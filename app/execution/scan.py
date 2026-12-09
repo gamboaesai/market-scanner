@@ -11,7 +11,18 @@ from app.execution.signals import evaluate_market
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def scan_signals(limit=10):
+class ScanCancelled(RuntimeError):
+    pass
+
+
+def scan_signals(limit=10, stop_event=None):
+
+    def check_cancelled():
+        if stop_event is not None and stop_event.is_set():
+            raise ScanCancelled("Discovery cancelled")
+
+    check_cancelled()
+
     source = ROOT / "data" / "confluence.csv"
 
     age = time.time() - source.stat().st_mtime
@@ -39,6 +50,9 @@ def scan_signals(limit=10):
     errors = []
 
     for symbol in symbols:
+
+        check_cancelled()
+
         try:
             result = evaluate_market(symbol)
 
@@ -62,7 +76,14 @@ def scan_signals(limit=10):
 
             print(f"{symbol:<18} ERROR: {exc}")
 
-        time.sleep(1)
+        check_cancelled()
+
+        if stop_event is None:
+            time.sleep(1)
+        elif stop_event.wait(1):
+            raise ScanCancelled("Discovery cancelled")
+
+    check_cancelled()
 
     results.sort(
         key=lambda row: (
@@ -98,7 +119,11 @@ def scan_signals(limit=10):
         json.dumps(payload, indent=2, allow_nan=False)
     )
 
-    temporary.replace(output)
+    try:
+        check_cancelled()
+        temporary.replace(output)
+    finally:
+        temporary.unlink(missing_ok=True)
 
     print("\nSCAN SUMMARY")
     print("=" * 50)
