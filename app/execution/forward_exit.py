@@ -2,6 +2,8 @@ from app.execution.trading_config import CONFIG
 
 import json
 
+from app.execution.network_incidents import recover_incident
+
 import pandas as pd
 
 from dataclasses import asdict
@@ -93,6 +95,13 @@ def execute_exit(
         ).fetchone()
 
         if not trigger:
+            recover_incident(
+                conn,
+                position_id,
+                {"status": "OPEN"},
+                current
+            )
+
             return {
                 "execution": "PAPER",
                 "status": "OPEN",
@@ -272,6 +281,18 @@ def execute_exit(
                     "reason": halt_reason
                 })
             ))
+
+        recover_incident(
+            conn,
+            position_id,
+            {
+                "status": "CLOSED",
+                "exit_reason": reason,
+                "exit_price": fill.average_price,
+                "realized_pnl": pnl
+            },
+            current
+        )
 
         after = account_snapshot(conn, current)
 

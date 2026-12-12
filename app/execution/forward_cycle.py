@@ -1,4 +1,6 @@
 import json
+
+from app.execution.network_incidents import start_incident
 from contextlib import nullcontext
 
 import pandas as pd
@@ -63,12 +65,19 @@ def read_queue(path=None, enabled_strategies=("BANK-001",)):
 
 
 def record_failure(
-    event_type, row, exc, path=None
+    event_type, row, exc, path=None, now=None
 ):
 
-    timestamp = pd.Timestamp.now(
-        tz="UTC"
-    ).isoformat()
+    current = pd.Timestamp(
+        now if now is not None
+        else pd.Timestamp.now(tz="UTC")
+    )
+
+    if pd.isna(current) or current.tzinfo is None:
+        raise ValueError("Invalid failure timestamp")
+
+    current = current.tz_convert("UTC")
+    timestamp = current.isoformat()
 
     payload = json.dumps({
         "execution": "PAPER",
@@ -90,6 +99,9 @@ def record_failure(
     )
 
     with portfolio_transaction(path) as conn:
+
+        if event_type == "EXIT_ATTEMPT_FAILED":
+            start_incident(conn, row, exc, current)
 
         conn.execute("""
             INSERT INTO execution_events (
@@ -217,7 +229,7 @@ def execution_cycle(
 
             record_failure(
                 "EXIT_ATTEMPT_FAILED",
-                row, exc, path
+                row, exc, path, now
             )
 
             summary["errors"].append({
@@ -298,7 +310,7 @@ def execution_cycle(
 
             record_failure(
                 "ENTRY_ATTEMPT_FAILED",
-                row, exc, path
+                row, exc, path, now
             )
 
             summary["errors"].append({

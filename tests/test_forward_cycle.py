@@ -420,3 +420,163 @@ def test_account_reconciles_after_cycle(
 
     assert state["allocated_capital"] == 0
     assert state["open_risk"] == 0
+
+
+def network_failure(symbol):
+    raise TimeoutError("Simulated network outage")
+
+
+def test_network_incident_persisted(
+    db, position, instrument
+):
+    result = cycle(
+        db, instrument,
+        loader=network_failure
+    )
+
+    assert result["entries_allowed"] is False
+    assert result["closed"] == []
+
+    rows = failure_events(
+        db, "NETWORK_INCIDENT_STARTED"
+    )
+
+    assert len(rows) == 1
+    assert rows[0]["position_id"] == position["position_id"]
+
+    payload = json.loads(rows[0]["payload"])
+
+    assert payload["category"] == "TIMEOUT"
+
+
+def test_repeated_network_failure_no_duplicates(
+    db, position, instrument
+):
+    for _ in range(3):
+        cycle(
+            db, instrument,
+            loader=network_failure
+        )
+
+    assert len(failure_events(
+        db, "NETWORK_INCIDENT_STARTED"
+    )) == 1
+
+    assert len(failure_events(
+        db, "EXIT_ATTEMPT_FAILED"
+    )) == 3
+
+
+def test_network_recovery_position_remains_open(
+    db, position, instrument
+):
+    cycle(
+        db, instrument,
+        loader=network_failure
+    )
+
+    result = cycle(
+        db, instrument,
+        allowed=False,
+        loader=lambda symbol: make_book(
+            "101", symbol=symbol
+        )
+    )
+
+    assert result["errors"] == []
+    assert result["closed"] == []
+
+    rows = failure_events(
+        db, "NETWORK_INCIDENT_RECOVERED"
+    )
+
+    assert len(rows) == 1
+
+    payload = json.loads(rows[0]["payload"])
+
+    assert payload["position_status"] == "OPEN"
+
+
+def test_network_recovery_closes_position(
+    db, position, instrument
+):
+    cycle(
+        db, instrument,
+        loader=network_failure
+    )
+
+    result = cycle(
+        db, instrument,
+        allowed=False,
+        loader=lambda symbol: make_book(
+            "98", symbol=symbol
+        )
+    )
+
+    assert len(result["closed"]) == 1
+
+    rows = failure_events(
+        db, "NETWORK_INCIDENT_RECOVERED"
+    )
+
+    assert len(rows) == 1
+
+    payload = json.loads(rows[0]["payload"])
+
+    assert payload["position_status"] == "CLOSED"
+    assert payload["exit_reason"] == "STOP_LOSS"
+
+    assert payload["realized_pnl"] == str(
+        result["closed"][0]["realized_pnl"]
+    )
+
+    state = portfolio_status(db, NOW)
+
+    assert state["open_positions"] == 0
+
+    assert state["balance"] == (
+        state["initial_capital"]
+        + result["closed"][0]["realized_pnl"]
+    )
+
+
+def test_non_network_failure_not_incident(
+    db, position, instrument
+):
+    def invalid_book(symbol):
+        raise ValueError("Invalid market data")
+
+    cycle(
+        db, instrument,
+        loader=invalid_book
+    )
+
+    assert len(failure_events(
+        db, "NETWORK_INCIDENT_STARTED"
+    )) == 0
+
+    assert len(failure_events(
+        db, "EXIT_ATTEMPT_FAILED"
+    )) == 1
+
+
+def test_incident_recovery_not_duplicated(
+    db, position, instrument
+):
+    cycle(
+        db, instrument,
+        loader=network_failure
+    )
+
+    for _ in range(3):
+        cycle(
+            db, instrument,
+            allowed=False,
+            loader=lambda symbol: make_book(
+                "101", symbol=symbol
+            )
+        )
+
+    assert len(failure_events(
+        db, "NETWORK_INCIDENT_RECOVERED"
+    )) == 1
