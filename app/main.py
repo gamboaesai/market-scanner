@@ -195,7 +195,8 @@ def get_scanner_status():
 def get_candles(
     symbol: str = "BTC-USDT",
     timeframe: str = "5m",
-    limit: int = 100
+    limit: int = 100,
+    after: int | None = None
 ):
     import re
     from app.candle_api import get_market_candles
@@ -220,9 +221,23 @@ def get_candles(
             detail="Limit must be between 1 and 100"
         )
 
+    if after is not None:
+        import time
+
+        if not 0 < after <= int(time.time() * 1000):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid historical timestamp"
+            )
+
     try:
+        if after is None:
+            return get_market_candles(
+                symbol, timeframe, limit
+            )
+
         return get_market_candles(
-            symbol, timeframe, limit
+            symbol, timeframe, limit, after=after
         )
 
     except Exception as exc:
@@ -241,3 +256,23 @@ app.include_router(execution_router)
 from app.execution.forward_api import router as forward_router
 
 app.include_router(forward_router)
+
+
+@app.get("/api/execution/v2/config")
+def execution_configuration():
+    from dataclasses import asdict
+    from decimal import Decimal
+    from app.execution.trading_config import CONFIG
+
+    settings = {
+        key: str(value) if isinstance(value, Decimal) else value
+        for key, value in asdict(CONFIG).items()
+    }
+
+    return {
+        "execution": "PAPER",
+        "execution_version": "0.2.0",
+        "editable": False,
+        "live_enabled": False,
+        "configuration": settings
+    }

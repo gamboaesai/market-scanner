@@ -174,6 +174,8 @@ def health(
 ):
     api.STATE.write_text(json.dumps({
         "execution": execution,
+        "paper_account": api.ACTIVE_ACCOUNT,
+        "database": api.DB.name,
         "model": "FORWARD_ORDERBOOK_PAPER",
         "pid": 12345,
         "execution_version": "0.2.0",
@@ -326,4 +328,29 @@ def test_invalid_worker_model(client):
     state = get(client, "status")
 
     assert state["status"] == "UNKNOWN"
+    assert state["entries_allowed"] is False
+
+
+@pytest.mark.parametrize("field,value", [
+    ("paper_account", "wrong-account"),
+    ("database", "wrong.db"),
+    ("paper_account", None),
+    ("database", None)
+])
+def test_worker_account_mismatch(client, field, value):
+    health()
+
+    payload = json.loads(api.STATE.read_text())
+
+    if value is None:
+        payload.pop(field)
+    else:
+        payload[field] = value
+
+    api.STATE.write_text(json.dumps(payload))
+
+    state = get(client, "status")
+
+    assert state["status"] == "ACCOUNT_MISMATCH"
+    assert state["operational"] is False
     assert state["entries_allowed"] is False

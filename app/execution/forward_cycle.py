@@ -19,10 +19,24 @@ from app.execution.forward_exit import execute_exit
 from app.execution.orderbook import fetch_orderbook
 from app.execution.instruments import fetch_instruments
 
+
+from app.execution.automation_control import (
+    automation_enabled
+)
+
 STRATEGY = "BANK-001"
 
 
-def read_queue(path=None):
+def read_queue(path=None, enabled_strategies=("BANK-001",)):
+
+    from app.execution.forward_signals import SUPPORTED_STRATEGIES
+
+    enabled_strategies = tuple(sorted(set(enabled_strategies)))
+
+    if not set(enabled_strategies) <= SUPPORTED_STRATEGIES:
+        raise ValueError("Unsupported execution strategy")
+
+    placeholders = ",".join("?" for _ in enabled_strategies) or "NULL"
 
     with portfolio_transaction(path) as conn:
 
@@ -36,13 +50,13 @@ def read_queue(path=None):
         ]
 
         signals = [
-            dict(row) for row in conn.execute("""
+            dict(row) for row in conn.execute(f"""
                 SELECT id, symbol, strategy
                 FROM signals
                 WHERE status='PENDING'
-                  AND strategy=?
+                  AND strategy IN ({placeholders})
                 ORDER BY decision_time, id
-            """, (STRATEGY,)).fetchall()
+            """, enabled_strategies).fetchall()
         ]
 
     return positions, signals
@@ -102,7 +116,13 @@ def ingest_discovery(payload, path=None, now=None):
     if payload.get("execution") != "PAPER":
         raise ValueError("Paper discovery required")
 
-    if payload.get("strategy") != STRATEGY:
+    from app.execution.forward_signals import SUPPORTED_STRATEGIES
+
+    discovery_strategy = payload.get("strategy")
+
+    if discovery_strategy not in (
+        SUPPORTED_STRATEGIES | {"MULTI"}
+    ):
         raise ValueError("Unsupported discovery strategy")
 
     if payload.get("errors"):
@@ -117,7 +137,11 @@ def ingest_discovery(payload, path=None, now=None):
     ]
 
     if any(
-        row.get("strategy") != STRATEGY
+        row.get("strategy") not in (
+            SUPPORTED_STRATEGIES
+            if discovery_strategy == "MULTI"
+            else {discovery_strategy}
+        )
         or row.get("execution") != "PAPER"
         for row in qualified
     ):
@@ -131,8 +155,11 @@ def execution_cycle(
     entries_allowed=False,
     book_loader=None,
     instrument_loader=None,
-    now=None
+    now=None,
+    enabled_strategies=("BANK-001",)
 ):
+
+    enabled_strategies = tuple(enabled_strategies)
 
     book_loader = book_loader or fetch_orderbook
     instrument_loader = (
@@ -140,6 +167,12 @@ def execution_cycle(
     )
 
     def entry_permitted():
+        return (
+            automation_enabled(path)
+            and external_permission()
+        )
+
+    def external_permission():
         return bool(
             entries_allowed()
             if callable(entries_allowed)
@@ -205,7 +238,7 @@ def execution_cycle(
 
         return summary
 
-    _, pending = read_queue(path)
+    _, pending = read_queue(path, enabled_strategies)
 
     for row in pending:
 
@@ -252,7 +285,8 @@ def execution_cycle(
                     instrument,
                     path,
                     now,
-                    authorization=entry_permitted
+                    authorization=external_permission,
+                    enabled_strategies=enabled_strategies
                 )
 
             summary["opened"].append(result)

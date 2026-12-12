@@ -13,8 +13,8 @@ CACHE = OrderedDict()
 LOCK = threading.Lock()
 
 
-def get_market_candles(symbol, timeframe, limit):
-    key = (symbol, timeframe, limit)
+def get_market_candles(symbol, timeframe, limit, *, after=None):
+    key = (symbol, timeframe, limit, after)
 
     with LOCK:
         cached = CACHE.get(key)
@@ -28,7 +28,10 @@ def get_market_candles(symbol, timeframe, limit):
 
             CACHE.pop(key, None)
 
-    df = fetch_candles(symbol, timeframe, limit)
+    if after is None:
+        df = fetch_candles(symbol, timeframe, limit)
+    else:
+        df = fetch_candles(symbol, timeframe, limit, after=after)
 
     df = (
         df.drop_duplicates(subset=["timestamp"])

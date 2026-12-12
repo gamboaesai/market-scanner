@@ -5,14 +5,19 @@ import pandas as pd
 BASE_URL = "https://openapi.blofin.com"
 
 
-def fetch_candles(symbol, timeframe="5m", limit=100):
+def fetch_candles(symbol, timeframe="5m", limit=100, *, after=None):
+    params = {
+        "instId": symbol,
+        "bar": timeframe,
+        "limit": limit
+    }
+
+    if after is not None:
+        params["after"] = after
+
     response = httpx.get(
         f"{BASE_URL}/api/v1/market/candles",
-        params={
-            "instId": symbol,
-            "bar": timeframe,
-            "limit": limit
-        },
+        params=params,
         timeout=15
     )
 

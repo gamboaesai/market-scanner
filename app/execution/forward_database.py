@@ -6,7 +6,25 @@ from datetime import datetime, timezone
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DB = ROOT / "data" / "execution_v02.db"
+import os
+
+ACCOUNT_DATABASES = {
+    "research": ROOT / "data" / "execution_v02.db",
+    "pilot": ROOT / "data" / "execution_pilot_100.db",
+}
+
+ACTIVE_ACCOUNT = os.environ.get(
+    "LIMITLESS_PAPER_ACCOUNT", "research"
+)
+
+if ACTIVE_ACCOUNT not in ACCOUNT_DATABASES:
+    raise RuntimeError("Invalid paper account selection")
+
+DB = ACCOUNT_DATABASES[ACTIVE_ACCOUNT]
+
+if ACTIVE_ACCOUNT == "pilot" and not DB.is_file():
+    raise RuntimeError("Pilot database does not exist")
+
 
 EXECUTION_VERSION = "0.2.0"
 EXECUTION_MODEL = "FORWARD_ORDERBOOK_PAPER"
@@ -33,7 +51,23 @@ def connect(path=None):
     return conn
 
 
-def initialize_database(path=None):
+def initialize_database(
+    path=None,
+    initial_capital=INITIAL_CAPITAL,
+    initial_state="RUNNING"
+):
+    from decimal import Decimal
+
+    capital = Decimal(str(initial_capital))
+
+    if not capital.is_finite() or capital <= 0:
+        raise ValueError("Invalid initial capital")
+
+    if initial_state not in ("RUNNING", "PAUSED", "LOCKED"):
+        raise ValueError("Invalid automation state")
+
+    initial_capital = str(capital)
+
 
     conn = connect(path)
 
@@ -132,6 +166,16 @@ def initialize_database(path=None):
                 REFERENCES positions(id)
         );
 
+
+        CREATE TABLE IF NOT EXISTS automation_control (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            state TEXT NOT NULL CHECK(
+                state IN ('RUNNING', 'PAUSED', 'LOCKED')
+            ),
+            updated_at TEXT NOT NULL,
+            revision INTEGER NOT NULL DEFAULT 0
+        );
+
         CREATE TABLE IF NOT EXISTS daily_risk (
             utc_date TEXT PRIMARY KEY,
             realized_pnl TEXT NOT NULL DEFAULT '0',
@@ -205,12 +249,19 @@ def initialize_database(path=None):
             VALUES (1, ?, ?, '0', ?, ?)
             """,
             (
-                INITIAL_CAPITAL,
-                INITIAL_CAPITAL,
+                initial_capital,
+                initial_capital,
                 now,
                 now
             )
         )
+
+
+        conn.execute("""
+            INSERT OR IGNORE INTO automation_control
+            (id, state, updated_at, revision)
+            VALUES (1, ?, ?, 0)
+        """, (initial_state, now))
 
         conn.commit()
 

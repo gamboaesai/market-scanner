@@ -9,7 +9,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Query
 
-from app.execution.forward_database import connect
+from app.execution.forward_database import (
+    connect, ACTIVE_ACCOUNT, DB
+)
 from app.execution.forward_portfolio import account_snapshot
 from app.execution.forward_worker import STATE, LOCK
 
@@ -27,6 +29,8 @@ def envelope(**values):
         "execution": "PAPER",
         "execution_version": "0.2.0",
         "model": MODEL,
+        "paper_account": ACTIVE_ACCOUNT,
+        "database": DB.name,
         **values
     }
 
@@ -307,6 +311,16 @@ def status():
         ):
             raise ValueError("Invalid worker health")
 
+        if (
+            health.get("paper_account") != ACTIVE_ACCOUNT
+            or health.get("database") != DB.name
+        ):
+            return envelope(
+                status="ACCOUNT_MISMATCH",
+                operational=False,
+                entries_allowed=False
+            )
+
         stale = not 0 <= age <= 60
 
         reported = health.get("status", "UNKNOWN")
@@ -360,3 +374,131 @@ def status():
             operational=False,
             entries_allowed=False
         )
+
+
+@router.get("/analytics")
+def analytics():
+
+    from app.execution.forward_analytics import strategy_analytics
+
+    return serialize(envelope(
+        analytics=strategy_analytics()
+    ))
+
+
+# Local paper automation controls
+
+import hmac
+
+from typing import Literal
+
+from fastapi import HTTPException, Request
+from pydantic import BaseModel
+
+from app.execution.automation_control import (
+    get_control,
+    change_control
+)
+
+
+class ControlCommand(BaseModel):
+    action: Literal[
+        "resume",
+        "pause",
+        "lock",
+        "unlock"
+    ]
+
+
+def authorize_control(request: Request):
+
+    if (
+        request.client is None
+        or request.client.host not in {
+            "127.0.0.1",
+            "::1"
+        }
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Local access required"
+        )
+
+    if request.headers.get("origin") not in {
+        "http://localhost:5173",
+        "http://127.0.0.1:5173"
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail="Invalid control origin"
+        )
+
+    expected = os.environ.get(
+        "LIMITLESS_CONTROL_TOKEN", ""
+    )
+
+    supplied = request.headers.get(
+        "X-Control-Token", ""
+    )
+
+    if (
+        len(expected) < 32
+        or not hmac.compare_digest(
+            supplied.encode(),
+            expected.encode()
+        )
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Control authentication required"
+        )
+
+
+@router.get("/control")
+def automation_status():
+
+    try:
+        return envelope(control=get_control())
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Automation state unavailable"
+        )
+
+
+@router.post("/control")
+def automation_command(
+    command: ControlCommand,
+    request: Request
+):
+
+    authorize_control(request)
+
+    try:
+        if command.action == "resume":
+            health = status()
+            if not health.get("operational"):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Worker account or health not verified"
+                )
+
+        result = change_control(command.action)
+
+    except HTTPException:
+        raise
+
+    except ValueError:
+        raise HTTPException(
+            status_code=409,
+            detail="Invalid automation transition"
+        )
+
+    except Exception:
+        raise HTTPException(
+            status_code=503,
+            detail="Automation control unavailable"
+        )
+
+    return envelope(control=result)

@@ -7,15 +7,52 @@ from pathlib import Path
 import pandas as pd
 
 from app.execution.signals import evaluate_market
+from app.strategies.registry import Strategy, StrategyRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
+
+registry = StrategyRegistry()
+
+registry.register(
+    Strategy(
+        strategy_id="BANK-001",
+        name="Momentum Breakout",
+        evaluator=lambda symbol: evaluate_market(symbol)
+    )
+)
+
+
+registry.register(
+    Strategy(
+        strategy_id="BANK-002",
+        name="Breakout Retest",
+        evaluator=lambda symbol: evaluate_market(
+            symbol, strategy_id="BANK-002"
+        )
+    )
+)
 
 
 class ScanCancelled(RuntimeError):
     pass
 
 
-def scan_signals(limit=10, stop_event=None):
+def scan_signals(
+    limit=10,
+    stop_event=None,
+    strategy_ids=("BANK-001",)
+):
+
+    strategy_ids = tuple(strategy_ids)
+
+    if not strategy_ids:
+        raise ValueError("No strategies selected")
+
+    if len(set(strategy_ids)) != len(strategy_ids):
+        raise ValueError("Duplicate strategy selection")
+
+    for strategy_id in strategy_ids:
+        registry.get(strategy_id)
 
     def check_cancelled():
         if stop_event is not None and stop_event.is_set():
@@ -53,28 +90,31 @@ def scan_signals(limit=10, stop_event=None):
 
         check_cancelled()
 
-        try:
-            result = evaluate_market(symbol)
+        for strategy_id in strategy_ids:
+            check_cancelled()
+            try:
+                result = registry.evaluate(strategy_id, symbol)
 
-            result["confirmations"] = sum(
-                result["checks"].values()
-            )
+                result["confirmations"] = sum(
+                    result["checks"].values()
+                )
 
-            results.append(result)
+                results.append(result)
 
-            print(
-                f"{symbol:<18} "
-                f"{result['confirmations']}/4 "
-                f"{result['status']}"
-            )
+                print(
+                    f"{strategy_id} {symbol:<18} "
+                    f"{result['confirmations']}/{len(result['checks'])} "
+                    f"{result['status']}"
+                )
 
-        except Exception as exc:
-            errors.append({
-                "symbol": symbol,
-                "error": str(exc)
-            })
+            except Exception as exc:
+                errors.append({
+                    "symbol": symbol,
+                    "strategy": strategy_id,
+                    "error": str(exc)
+                })
 
-            print(f"{symbol:<18} ERROR: {exc}")
+                print(f"{symbol:<18} ERROR: {exc}")
 
         check_cancelled()
 
@@ -100,13 +140,19 @@ def scan_signals(limit=10, stop_event=None):
     ]
 
     payload = {
-        "strategy": "BANK-001",
+        "strategy": (
+            strategy_ids[0]
+            if len(strategy_ids) == 1
+            else "MULTI"
+        ),
         "execution": "PAPER",
         "updated_at": pd.Timestamp.now(
             tz="UTC"
         ).isoformat(),
         "markets_requested": len(symbols),
-        "markets_evaluated": len(results),
+        "markets_evaluated": len({
+            row["symbol"] for row in results
+        }),
         "qualified_signals": len(qualified),
         "errors": errors,
         "results": results

@@ -6,6 +6,7 @@ import pandas as pd
 
 from app.candles import fetch_candles
 from app.strategies.momentum import generate_signals
+from app.strategies.retest import generate_retest_signals
 from app.execution.risk import calculate_trade
 
 
@@ -58,7 +59,10 @@ def bullish_trend(df):
     return bool(close.iloc[-1] > ema9 > ema21 > ema50)
 
 
-def evaluate_market(symbol):
+def evaluate_market(symbol, strategy_id="BANK-001"):
+
+    if strategy_id not in {"BANK-001", "BANK-002"}:
+        raise ValueError("Unsupported strategy")
     now = pd.Timestamp.now(tz="UTC")
 
     frames = {}
@@ -103,7 +107,13 @@ def evaluate_market(symbol):
     if now - decision_time > pd.Timedelta(minutes=10):
         raise ValueError("Stale market data")
 
-    df5 = generate_signals(frames["5m"])
+    generator = (
+        generate_signals
+        if strategy_id == "BANK-001"
+        else generate_retest_signals
+    )
+
+    df5 = generator(frames["5m"])
     candle = df5.iloc[-1]
 
     rvol = float(candle["rvol"])
@@ -116,7 +126,7 @@ def evaluate_market(symbol):
     }
 
     result = {
-        "strategy": STRATEGY_ID,
+        "strategy": strategy_id,
         "symbol": symbol,
         "direction": "LONG",
         "decision_time": decision_time.isoformat(),

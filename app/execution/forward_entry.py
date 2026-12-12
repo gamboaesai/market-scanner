@@ -26,8 +26,16 @@ def execute_entry(
     instrument,
     path=None,
     now=None,
-    authorization=None
+    authorization=None,
+    enabled_strategies=("BANK-001",)
 ):
+
+    from app.execution.forward_signals import SUPPORTED_STRATEGIES
+
+    enabled_strategies = frozenset(enabled_strategies)
+
+    if not enabled_strategies <= SUPPORTED_STRATEGIES:
+        raise ValueError("Unsupported execution strategy")
 
     def require_authorization():
         if authorization is not None and not authorization():
@@ -43,6 +51,16 @@ def execute_entry(
 
     with portfolio_transaction(path) as conn:
 
+        from app.execution.automation_control import (
+            control_snapshot
+        )
+
+        if not control_snapshot(conn)["entries_enabled"]:
+            raise EntryAuthorizationRevoked(
+                "Automation paused or locked"
+            )
+
+
         require_authorization()
 
         current = clock()
@@ -54,7 +72,7 @@ def execute_entry(
         if signal is None:
             raise ValueError("Unknown signal")
 
-        if signal["strategy"] != "BANK-001":
+        if signal["strategy"] not in enabled_strategies:
             raise ValueError("Strategy not enabled for this account")
 
         if signal["status"] != "PENDING":

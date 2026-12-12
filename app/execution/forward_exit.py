@@ -1,3 +1,5 @@
+from app.execution.trading_config import CONFIG
+
 import json
 
 import pandas as pd
@@ -19,7 +21,7 @@ from app.execution.freshness import (
     validate_execution_snapshot
 )
 
-MAX_HOLD_MINUTES = 45
+MAX_HOLD_MINUTES = CONFIG.max_hold_minutes
 
 
 from app.execution.forward_recovery import latch_exit_trigger

@@ -1,3 +1,5 @@
+from app.execution.trading_config import CONFIG
+
 from decimal import Decimal, ROUND_DOWN
 
 from app.execution.instruments import positive_decimal
@@ -7,13 +9,13 @@ from app.execution.fills import simulate_fill
 
 D = Decimal
 
-RISK_PER_TRADE = D("0.005")
-MAX_PORTFOLIO_RISK = D("0.01")
-DAILY_LOSS_LIMIT = D("0.02")
-MIN_NET_RR = D("2")
-MAX_POSITIONS = 2
-FEE_RATE = D("0.0006")
-EXIT_SLIPPAGE = D("0.0005")
+RISK_PER_TRADE = CONFIG.risk_per_trade
+MAX_PORTFOLIO_RISK = CONFIG.max_portfolio_risk
+DAILY_LOSS_LIMIT = CONFIG.daily_loss_limit
+MIN_NET_RR = CONFIG.min_net_rr
+MAX_POSITIONS = CONFIG.max_positions
+FEE_RATE = CONFIG.fee_rate
+EXIT_SLIPPAGE = CONFIG.exit_slippage
 
 
 def finite_decimal(value):

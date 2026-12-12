@@ -10,7 +10,9 @@ import time
 from pathlib import Path
 from datetime import datetime, timezone
 
-from app.execution.forward_database import initialize_database
+from app.execution.forward_database import (
+    initialize_database, ACTIVE_ACCOUNT, DB
+)
 from app.execution.forward_cycle import (
     execution_cycle,
     ingest_discovery
@@ -54,6 +56,8 @@ def write_health(state, destination=None):
         "execution": "PAPER",
         "execution_version": "0.2.0",
         "model": "FORWARD_ORDERBOOK_PAPER",
+        "paper_account": ACTIVE_ACCOUNT,
+        "database": DB.name,
         "pid": os.getpid(),
         "updated_at": utc_now()
     }
