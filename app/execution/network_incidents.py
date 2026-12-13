@@ -11,6 +11,7 @@ import httpx
 
 def classify_network_error(exc):
     seen = set()
+    fallback = None
 
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
@@ -25,17 +26,18 @@ def classify_network_error(exc):
             TimeoutError,
             httpx.TimeoutException
         )):
-            return "TIMEOUT"
+            fallback = "TIMEOUT"
 
-        if isinstance(exc, (
+        elif isinstance(exc, (
             ConnectionError,
             httpx.TransportError
         )):
-            return "CONNECTION"
+            if fallback is None:
+                fallback = "CONNECTION"
 
         exc = exc.__cause__ or exc.__context__
 
-    return None
+    return fallback
 
 
 def timestamp(now=None):
@@ -122,8 +124,10 @@ def recover_incident(conn, position_id, result, now=None):
 
     duration = (current - started).total_seconds()
 
-    if duration < 0:
-        raise ValueError("Recovery precedes incident")
+    clock_anomaly = duration < 0
+
+    if clock_anomaly:
+        duration = None
 
     payload = {
         "execution": "PAPER",
@@ -131,6 +135,7 @@ def recover_incident(conn, position_id, result, now=None):
         "started_at": started.isoformat(),
         "recovered_at": current.isoformat(),
         "duration_seconds": duration,
+        "clock_anomaly": clock_anomaly,
         "position_status": result["status"],
         "exit_reason": result.get("exit_reason"),
         "exit_price": result.get("exit_price"),

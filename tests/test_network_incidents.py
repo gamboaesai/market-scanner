@@ -154,3 +154,155 @@ def test_closed_position_outcome(conn):
     assert result["duration_seconds"] == 300
     assert result["realized_pnl"] == "-0.50"
     assert result["exit_reason"] == "TIME_EXIT"
+
+
+@pytest.mark.parametrize("root,expected", [
+    (socket.gaierror("DNS failure"), "DNS"),
+    (ssl.SSLError("TLS failure"), "SSL"),
+    (TimeoutError("Request timeout"), "TIMEOUT"),
+    (ConnectionError("Offline"), "CONNECTION"),
+])
+def test_wrapped_network_error(root, expected):
+    import httpx
+
+    wrapped = httpx.ConnectError("Connection failed")
+    wrapped.__cause__ = root
+
+    assert classify_network_error(wrapped) == expected
+
+
+def test_nested_network_error():
+    import httpx
+
+    root = socket.gaierror("DNS failure")
+
+    middle = ConnectionError("Transport failed")
+    middle.__cause__ = root
+
+    outer = httpx.ConnectError("Request failed")
+    outer.__cause__ = middle
+
+    assert classify_network_error(outer) == "DNS"
+
+
+def test_network_error_context():
+    import httpx
+
+    wrapped = httpx.ConnectError("Connection failed")
+    wrapped.__context__ = ssl.SSLError("TLS failure")
+
+    assert classify_network_error(wrapped) == "SSL"
+
+
+def test_circular_exception_chain():
+    error = ConnectionError("Connection failed")
+    error.__cause__ = error
+
+    assert classify_network_error(error) == "CONNECTION"
+
+
+def test_clock_rollback_recovery(conn):
+    incident_id = start_incident(
+        conn, ROW, TimeoutError(), NOW
+    )
+
+    result = recover_incident(
+        conn, 1,
+        {"status": "CLOSED"},
+        NOW - timedelta(seconds=30)
+    )
+
+    assert result["incident_id"] == incident_id
+    assert result["duration_seconds"] is None
+    assert result["clock_anomaly"] is True
+    assert result["position_status"] == "CLOSED"
+    assert active_incident(conn, 1) is None
+
+
+def test_normal_recovery_clock(conn):
+    start_incident(conn, ROW, TimeoutError(), NOW)
+
+    result = recover_incident(
+        conn, 1,
+        {"status": "OPEN"},
+        NOW + timedelta(seconds=30)
+    )
+
+    assert result["duration_seconds"] == 30
+    assert result["clock_anomaly"] is False
+
+
+@pytest.mark.parametrize("root,expected", [
+    (socket.gaierror("DNS failure"), "DNS"),
+    (ssl.SSLError("TLS failure"), "SSL"),
+    (TimeoutError("Request timeout"), "TIMEOUT"),
+    (ConnectionError("Offline"), "CONNECTION"),
+])
+def test_wrapped_network_error(root, expected):
+    import httpx
+
+    wrapped = httpx.ConnectError("Connection failed")
+    wrapped.__cause__ = root
+
+    assert classify_network_error(wrapped) == expected
+
+
+def test_nested_network_error():
+    import httpx
+
+    root = socket.gaierror("DNS failure")
+
+    middle = ConnectionError("Transport failed")
+    middle.__cause__ = root
+
+    outer = httpx.ConnectError("Request failed")
+    outer.__cause__ = middle
+
+    assert classify_network_error(outer) == "DNS"
+
+
+def test_network_error_context():
+    import httpx
+
+    wrapped = httpx.ConnectError("Connection failed")
+    wrapped.__context__ = ssl.SSLError("TLS failure")
+
+    assert classify_network_error(wrapped) == "SSL"
+
+
+def test_circular_exception_chain():
+    error = ConnectionError("Connection failed")
+    error.__cause__ = error
+
+    assert classify_network_error(error) == "CONNECTION"
+
+
+def test_clock_rollback_recovery(conn):
+    incident_id = start_incident(
+        conn, ROW, TimeoutError(), NOW
+    )
+
+    result = recover_incident(
+        conn, 1,
+        {"status": "CLOSED"},
+        NOW - timedelta(seconds=30)
+    )
+
+    assert result["incident_id"] == incident_id
+    assert result["duration_seconds"] is None
+    assert result["clock_anomaly"] is True
+    assert result["position_status"] == "CLOSED"
+    assert active_incident(conn, 1) is None
+
+
+def test_normal_recovery_clock(conn):
+    start_incident(conn, ROW, TimeoutError(), NOW)
+
+    result = recover_incident(
+        conn, 1,
+        {"status": "OPEN"},
+        NOW + timedelta(seconds=30)
+    )
+
+    assert result["duration_seconds"] == 30
+    assert result["clock_anomaly"] is False

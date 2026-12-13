@@ -175,3 +175,73 @@ def test_failed_fill_preserves_network_incident(
     assert len(failure_events(
         db, "NETWORK_INCIDENT_RECOVERED"
     )) == 1
+
+
+def test_clock_rollback_does_not_block_exit(
+    db, position, instrument
+):
+    cycle(
+        db, instrument,
+        loader=network_failure,
+        now=LATER
+    )
+
+    result = execute_exit(
+        position["position_id"],
+        make_book("98", NOW),
+        instrument, db, NOW
+    )
+
+    assert result["status"] == "CLOSED"
+    assert result["exit_reason"] == "STOP_LOSS"
+
+    recovered = failure_events(
+        db, "NETWORK_INCIDENT_RECOVERED"
+    )
+
+    assert len(recovered) == 1
+
+    payload = json.loads(recovered[0]["payload"])
+
+    assert payload["clock_anomaly"] is True
+    assert payload["duration_seconds"] is None
+
+    state = portfolio_status(db, NOW)
+
+    assert state["open_positions"] == 0
+    assert state["realized_pnl"] == result["realized_pnl"]
+
+
+def test_clock_rollback_does_not_block_exit(
+    db, position, instrument
+):
+    cycle(
+        db, instrument,
+        loader=network_failure,
+        now=LATER
+    )
+
+    result = execute_exit(
+        position["position_id"],
+        make_book("98", NOW),
+        instrument, db, NOW
+    )
+
+    assert result["status"] == "CLOSED"
+    assert result["exit_reason"] == "STOP_LOSS"
+
+    recovered = failure_events(
+        db, "NETWORK_INCIDENT_RECOVERED"
+    )
+
+    assert len(recovered) == 1
+
+    payload = json.loads(recovered[0]["payload"])
+
+    assert payload["clock_anomaly"] is True
+    assert payload["duration_seconds"] is None
+
+    state = portfolio_status(db, NOW)
+
+    assert state["open_positions"] == 0
+    assert state["realized_pnl"] == result["realized_pnl"]
