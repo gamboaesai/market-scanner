@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from app.execution.signals import evaluate_market
+from app.execution.network_incidents import classify_network_error
 from app.strategies.registry import Strategy, StrategyRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -107,11 +108,23 @@ def scan_signals(
                     f"{result['status']}"
                 )
 
+            except ScanCancelled:
+                raise
+
             except Exception as exc:
+                category = classify_network_error(exc)
+
                 errors.append({
                     "symbol": symbol,
                     "strategy": strategy_id,
-                    "error": str(exc)
+                    "error": str(exc),
+                    "error_type": type(exc).__name__,
+                    "failure_type": (
+                        "NETWORK"
+                        if category is not None
+                        else "APPLICATION"
+                    ),
+                    "network_category": category
                 })
 
                 print(f"{symbol:<18} ERROR: {exc}")

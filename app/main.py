@@ -209,7 +209,7 @@ def get_candles(
             detail="Invalid USDT market symbol"
         )
 
-    if timeframe not in ["1m", "5m", "15m", "1H", "4H"]:
+    if timeframe not in ["1m", "5m", "15m", "1H", "4H", "1D", "1W"]:
         raise HTTPException(
             status_code=400,
             detail="Unsupported timeframe"
@@ -276,3 +276,17 @@ def execution_configuration():
         "live_enabled": False,
         "configuration": settings
     }
+
+
+from app.strategy_api import router as strategy_router
+
+app.include_router(strategy_router)
+
+
+from app.intelligence.api import router as intelligence_router
+
+app.include_router(intelligence_router)
+
+# SIMMER research-only snapshot API
+from app.simmer.api import router as simmer_router
+app.include_router(simmer_router)

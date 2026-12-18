@@ -10,3 +10,4 @@ data/
 data/worker_status.json
 data/worker_status.tmp
 data/scanner.lock
+logs/
